@@ -6,6 +6,7 @@ on:
 
 permissions:
   contents: write
+  id-token: write   # NuGet Trusted Publishing (OIDC)
 
 jobs:
   publish:
@@ -16,6 +17,9 @@ jobs:
         with: { dotnet-version: '8.0.x' }
       - run: dotnet test
       - run: dotnet pack src/Irnoti.Sms -c Release -p:Version="${GITHUB_REF_NAME#v}" -o out
-      - run: dotnet nuget push "out/*.nupkg" --api-key "${{ secrets.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json
+      - uses: NuGet/login@v1
+        id: nuget
+        with: { user: irnoti }   # nuget.org profile name that owns the Trusted Publishing policy
+      - run: dotnet nuget push "out/*.nupkg" --api-key "${{ steps.nuget.outputs.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json
       - run: gh release create "$GITHUB_REF_NAME" --generate-notes
         env: { GH_TOKEN: '${{ github.token }}' }
