@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <LangVersion>12</LangVersion>
+    <RootNamespace>Irnoti.Sms</RootNamespace>
+    <AssemblyName>Irnoti.Sms</AssemblyName>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591;CS1573</NoWarn>
+    <PackageId>Irnoti.Sms</PackageId>
+    <Version>1.0.0</Version>
+    <Authors>irnoti</Authors>
+    <Company>irnoti</Company>
+    <Description>Official .NET SDK for the irnoti platform API (SMS panel services): SMS, OTP, email, push, voice/VoIP, AI, phonebook and more.</Description>
+    <PackageTags>irnoti;sms;otp;api-client;sdk</PackageTags>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://irnoti.com</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/irnoti/dotnet-sms-panel-api</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="../../README.md" Pack="true" PackagePath="/" />
+    <InternalsVisibleTo Include="Irnoti.Sms.Tests" />
+  </ItemGroup>
+</Project>
