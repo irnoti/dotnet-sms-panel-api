@@ -15,7 +15,7 @@ public sealed class IrnotiOptions
     public string BaseUrl { get; set; } = Transport.DefaultBaseUrl;
     /// <summary>Per-request timeout (default 15 s). Ignored when you pass your own <see cref="HttpClient"/>.</summary>
     public TimeSpan Timeout { get; set; } = TimeSpan.FromSeconds(15);
-    /// <summary>Extra attempts for GETs and calls with an <c>idempotencyKey</c> (default 1).</summary>
+    /// <summary>Extra attempts (default 1); see docs/RELIABILITY.md for what is retried.</summary>
     public int Retries { get; set; } = 1;
     /// <summary>Your own HttpClient (proxy, handlers, IHttpClientFactory). It is not disposed by the SDK.</summary>
     public HttpClient? HttpClient { get; set; }
