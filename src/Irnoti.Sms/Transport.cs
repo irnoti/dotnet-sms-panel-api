@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -39,6 +40,11 @@ internal sealed class Transport
     internal const string DefaultBaseUrl = "https://api.irnoti.com";
     private readonly string _apiKey;
     private readonly string _base;
+    // The only POST endpoints where the server deduplicates on Idempotency-Key.
+    private static readonly Regex IdempotentPaths = new("^/(sms/(send|pattern|sos)|project-sms/(send|pattern)|email/send|botbuilder/bots/[^/]+/(send|otp)|number-banks/send|video/jobs)$", RegexOptions.Compiled);
+
+    private static readonly TimeSpan MaxRetryAfter = TimeSpan.FromSeconds(10);
+
     private readonly int _retries;
     private readonly HttpClient _http;
 
@@ -110,7 +116,9 @@ internal sealed class Transport
         var url = _base + "/v1" + path;
         if (query.Count > 0) url += "?" + string.Join("&", query.Select(p => Uri.EscapeDataString(p.Item1) + "=" + Uri.EscapeDataString(p.Item2)));
         var idempotent = headers.Any(h => h.Item1 == "Idempotency-Key");
-        var attempts = 1 + (method is "GET" or "HEAD" || idempotent ? _retries : 0);
+        // A network error or 5xx leaves the outcome unknown: only calls safe to repeat are sent again.
+        var repeatable = method is "GET" or "HEAD" || (idempotent && IdempotentPaths.IsMatch(path));
+        var attempts = 1 + _retries;
         Exception? last = null;
         for (var i = 0; i < attempts; i++)
         {
@@ -139,7 +147,9 @@ internal sealed class Transport
             {
                 res = await _http.SendAsync(req, ct).ConfigureAwait(false);
             }
-            catch (HttpRequestException e) when (i + 1 < attempts)
+            // TaskCanceledException without a cancelled token is HttpClient's timeout.
+            catch (Exception e) when (repeatable && i + 1 < attempts
+                && (e is HttpRequestException || (e is TaskCanceledException && !ct.IsCancellationRequested)))
             {
                 last = e;
                 continue;
@@ -148,7 +158,15 @@ internal sealed class Transport
             {
                 var bytes = await res.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false);
                 var status = (int)res.StatusCode;
-                if (status >= 500 && i + 1 < attempts)
+                // A rate-limited request never ran, so any method may be sent again.
+                var wait = res.Headers.RetryAfter?.Delta;
+                if (status == 429 && i + 1 < attempts && wait is { } delay && delay <= MaxRetryAfter)
+                {
+                    last = IrnotiApiException.FromResponse(status, Encoding.UTF8.GetString(bytes));
+                    await Task.Delay(delay, ct).ConfigureAwait(false);
+                    continue;
+                }
+                if (status >= 500 && repeatable && i + 1 < attempts)
                 {
                     last = IrnotiApiException.FromResponse(status, Encoding.UTF8.GetString(bytes));
                     continue;
