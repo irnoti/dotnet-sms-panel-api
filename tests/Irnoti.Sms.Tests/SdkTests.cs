@@ -17,6 +17,7 @@ public sealed record Seen(string Method, string PathAndQuery, Dictionary<string,
 public sealed class FakeHandler : HttpMessageHandler
 {
     public List<Seen> Requests { get; } = new();
+    public int? RetryAfterSeconds { get; set; }
     public Func<int, (int Status, string Body, string ContentType, byte[]? Bytes)> Reply { get; set; } = _ => (200, "{}", "application/json", null);
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
@@ -26,6 +27,7 @@ public sealed class FakeHandler : HttpMessageHandler
         Requests.Add(new Seen(request.Method.Method, request.RequestUri!.PathAndQuery, headers, body, request.Content?.Headers.ContentType?.MediaType));
         var (status, text, ct2, bytes) = Reply(Requests.Count);
         var res = new HttpResponseMessage((HttpStatusCode)status) { Content = bytes is null ? new StringContent(text, Encoding.UTF8, ct2) : new ByteArrayContent(bytes) };
+        if (status == 429 && RetryAfterSeconds is { } s) res.Headers.RetryAfter = new(TimeSpan.FromSeconds(s));
         if (bytes is not null) res.Content.Headers.ContentType = new("application/octet-stream") { MediaType = ct2 };
         return res;
     }
@@ -37,6 +39,26 @@ public class SdkTests
     {
         var h = new FakeHandler();
         return (new IrnotiClient("irn_test_k", new IrnotiOptions { HttpClient = new HttpClient(h), Retries = retries }), h);
+    }
+
+    [Fact]
+    public async Task ShortRateLimitIsWaitedOutEvenWithoutAKey()
+    {
+        var (c, h) = Make();
+        h.RetryAfterSeconds = 0;
+        h.Reply = n => n == 1 ? (429, "{}", "application/json", null) : (200, "{\"batchId\":\"9\"}", "application/json", null);
+        await c.Sms.SendAsync(new { to = "0912", text = "x" });
+        Assert.Equal(2, h.Requests.Count);
+    }
+
+    [Fact]
+    public async Task LongRateLimitIsReturnedAtOnce()
+    {
+        var (c, h) = Make();
+        h.RetryAfterSeconds = 3600;
+        h.Reply = _ => (429, "{}", "application/json", null);
+        await Assert.ThrowsAsync<IrnotiApiException>(() => c.Sms.SendAsync(new { to = "0912", text = "x", idempotencyKey = "k1" }));
+        Assert.Single(h.Requests);
     }
 
     [Fact]
